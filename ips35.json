@@ -1,0 +1,258 @@
+{
+  "Offline": {
+    "type": "sessions_list",
+    "sessions": []
+  },
+  "Online": {
+    "type": "sessions_list",
+    "sessions": [
+      {
+        "id": "observed:muse:main",
+        "projectName": "Muse Online",
+        "modelName": "Meta Muse",
+        "agentType": "muse",
+        "state": "idle",
+        "port": 0,
+        "alive": true,
+        "controllerInput": false,
+        "controllerAnswerable": false,
+        "activity": "Online",
+        "ciPhase": 0
+      }
+    ]
+  },
+  "Idle": {
+    "type": "sessions_list",
+    "sessions": [
+      {
+        "id": "observed:muse:main",
+        "projectName": "Muse Idle",
+        "modelName": "Meta Muse",
+        "agentType": "muse",
+        "state": "idle",
+        "port": 0,
+        "alive": true,
+        "controllerInput": false,
+        "controllerAnswerable": false,
+        "activity": "Idle",
+        "ciPhase": 0
+      }
+    ]
+  },
+  "Unknown": {
+    "type": "sessions_list",
+    "sessions": [
+      {
+        "id": "observed:muse:main",
+        "projectName": "Muse Unknown",
+        "modelName": "Meta Muse",
+        "agentType": "muse",
+        "state": "idle",
+        "port": 0,
+        "alive": true,
+        "controllerInput": false,
+        "controllerAnswerable": false,
+        "activity": "Unknown",
+        "ciPhase": 0
+      }
+    ]
+  },
+  "Replied": {
+    "type": "sessions_list",
+    "sessions": [
+      {
+        "id": "observed:muse:main",
+        "projectName": "Muse Replied",
+        "modelName": "Meta Muse",
+        "agentType": "muse",
+        "state": "idle",
+        "port": 0,
+        "alive": true,
+        "controllerInput": false,
+        "controllerAnswerable": false,
+        "activity": "Replied",
+        "ciPhase": 0
+      }
+    ]
+  },
+  "Thinking": {
+    "type": "sessions_list",
+    "sessions": [
+      {
+        "id": "observed:muse:main",
+        "projectName": "Muse Thinking",
+        "modelName": "Meta Muse",
+        "agentType": "muse",
+        "state": "processing",
+        "port": 0,
+        "alive": true,
+        "controllerInput": false,
+        "controllerAnswerable": false,
+        "activity": "Thinking",
+        "ciPhase": 0
+      }
+    ]
+  },
+  "Planning": {
+    "type": "sessions_list",
+    "sessions": [
+      {
+        "id": "observed:muse:main",
+        "projectName": "Muse Planning",
+        "modelName": "Meta Muse",
+        "agentType": "muse",
+        "state": "processing",
+        "port": 0,
+        "alive": true,
+        "controllerInput": false,
+        "controllerAnswerable": false,
+        "activity": "Planning",
+        "ciPhase": 0
+      }
+    ]
+  },
+  "Research": {
+    "type": "sessions_list",
+    "sessions": [
+      {
+        "id": "observed:muse:main",
+        "projectName": "Muse Research",
+        "modelName": "Meta Muse",
+        "agentType": "muse",
+        "state": "processing",
+        "port": 0,
+        "alive": true,
+        "controllerInput": false,
+        "controllerAnswerable": false,
+        "activity": "Research",
+        "ciPhase": 0
+      }
+    ]
+  },
+  "Working": {
+    "type": "sessions_list",
+    "sessions": [
+      {
+        "id": "observed:muse:main",
+        "projectName": "Muse Working",
+        "modelName": "Meta Muse",
+        "agentType": "muse",
+        "state": "processing",
+        "port": 0,
+        "alive": true,
+        "controllerInput": false,
+        "controllerAnswerable": false,
+        "activity": "Working",
+        "ciPhase": 0
+      }
+    ]
+  },
+  "Replying": {
+    "type": "sessions_list",
+    "sessions": [
+      {
+        "id": "observed:muse:main",
+        "projectName": "Muse Replying",
+        "modelName": "Meta Muse",
+        "agentType": "muse",
+        "state": "processing",
+        "port": 0,
+        "alive": true,
+        "controllerInput": false,
+        "controllerAnswerable": false,
+        "activity": "Replying",
+        "ciPhase": 0
+      }
+    ]
+  },
+  "Listening": {
+    "type": "sessions_list",
+    "sessions": [
+      {
+        "id": "observed:muse:main",
+        "projectName": "Muse Listening",
+        "modelName": "Meta Muse",
+        "agentType": "muse",
+        "state": "processing",
+        "port": 0,
+        "alive": true,
+        "controllerInput": false,
+        "controllerAnswerable": false,
+        "activity": "Listening",
+        "ciPhase": 0
+      }
+    ]
+  },
+  "Speaking": {
+    "type": "sessions_list",
+    "sessions": [
+      {
+        "id": "observed:muse:main",
+        "projectName": "Muse Speaking",
+        "modelName": "Meta Muse",
+        "agentType": "muse",
+        "state": "processing",
+        "port": 0,
+        "alive": true,
+        "controllerInput": false,
+        "controllerAnswerable": false,
+        "activity": "Speaking",
+        "ciPhase": 0
+      }
+    ]
+  },
+  "Done": {
+    "type": "sessions_list",
+    "sessions": [
+      {
+        "id": "observed:muse:main",
+        "projectName": "Muse Done",
+        "modelName": "Meta Muse",
+        "agentType": "muse",
+        "state": "idle",
+        "port": 0,
+        "alive": true,
+        "controllerInput": false,
+        "controllerAnswerable": false,
+        "activity": "Done",
+        "ciPhase": 0
+      }
+    ]
+  },
+  "Failed": {
+    "type": "sessions_list",
+    "sessions": [
+      {
+        "id": "observed:muse:main",
+        "projectName": "Muse Failed",
+        "modelName": "Meta Muse",
+        "agentType": "muse",
+        "state": "error",
+        "port": 0,
+        "alive": true,
+        "controllerInput": false,
+        "controllerAnswerable": false,
+        "activity": "Failed",
+        "ciPhase": 0
+      }
+    ]
+  },
+  "Canceled": {
+    "type": "sessions_list",
+    "sessions": [
+      {
+        "id": "observed:muse:main",
+        "projectName": "Muse Canceled",
+        "modelName": "Meta Muse",
+        "agentType": "muse",
+        "state": "idle",
+        "port": 0,
+        "alive": true,
+        "controllerInput": false,
+        "controllerAnswerable": false,
+        "activity": "Canceled",
+        "ciPhase": 0
+      }
+    ]
+  }
+}
