@@ -1,0 +1,61 @@
+name: IPS35 Muse
+on:
+  push:
+    branches: [main]
+    paths: ['firmware/**', '.github/workflows/ips35.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version: 24
+      - run: node --test test.mjs && python3 -B test_usb.py
+      - id: firmware
+        run: test ! -f firmware/apply.py || echo 'present=yes' >> "$GITHUB_OUTPUT"
+    outputs:
+      present: ${{ steps.firmware.outputs.present }}
+  firmware:
+    needs: test
+    if: needs.test.outputs.present == 'yes'
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: puritysb/AgentDeck
+          ref: 50a707e5073671ead6a3a487e3b29649207ea2e9
+          path: upstream
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0
+        with:
+          python-version: '3.11'
+      - name: Patch JC3248W535 and build
+        run: |
+          python firmware/apply.py upstream
+          python -m venv "$HOME/.platformio/penv"
+          source "$HOME/.platformio/penv/bin/activate"
+          python -m pip install pioarduino==6.1.19
+          cd upstream/esp32
+          pio run -e ips35
+      - name: Assemble and verify factory image
+        run: |
+          python -m pip install esptool==5.2.0
+          python firmware/merge.py upstream
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: AgentDeck-Muse-IPS35
+          path: dist/
+          if-no-files-found: error
+          retention-days: 30
+
