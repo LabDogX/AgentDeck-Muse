@@ -1,0 +1,13 @@
+__pycache__/
+*.pyc
+dist/
+upstream/
+*.bin
+*.wav
+*.pem
+.env
+.venv/
+.pio/
+scratch/
+AgentDeck-backups/
+

@@ -1,6 +1,57 @@
-# AgentDeck × Meta Muse 0.1 · JC3248W535-3.5-kit
+# AgentDeck × Meta Muse 0.2 · JC3248W535-3.5-kit
 
-目标是让 Meta Muse 手机 App / 网页主聊天，在 AgentDeck 的 3.5 寸屏幕上显示一行状态。本压缩包是主机端扩展，不能当作 .bin 刷入。目标版本为 AgentDeck ESP32 v2.4.1，板型 ips_35 / ips35。默认不联网、不使用账号的演示见第一步。
+在 Guition 3.5 寸电容屏的水族箱里看 Meta Muse 的状态，点按水母试听提示音、设置音量。项目包含 Windows USB 工具、Linux Muse 状态订阅器、可选的 AgentDeck Bridge 适配器和 ESP32-S3 固件扩展。主聊天由已配对的 Linux Gadget 提供。板子可以独立试音，真实 Muse 状态需要主机转发。
+
+**适用范围** 仅针对 Guition JC3248W535，ESP32-S3、16 MB Flash、AXS15231B 电容触摸、板型 ips_35。不要用于 ESP32-2432S028R、Waveshare 2 寸或其他同尺寸板子。本项目是社区二次开发，尚未完成实体板验证。
+
+## 首次刷机
+
+可以直接使用本项目构建出的完整镜像，无须先刷原版。已刷原版也能用第 2 步体验状态列表，但水母和声音需要定制固件。
+
+1. 在 [GitHub Actions](https://github.com/LabDogX/AgentDeck-Muse/actions/workflows/ips35.yml) 登录 GitHub，打开最近一次 **firmware 成功**的运行记录，在 Artifacts 下载 AgentDeck-Muse-IPS35。把里面的 AgentDeck-Muse-IPS35-merged.bin 和 SHA256SUMS 解压到项目的 dist 目录。构建产物保留 30 天，过期可重新编译。
+2. [下载项目源码](https://github.com/LabDogX/AgentDeck-Muse/archive/refs/heads/main.zip) 并解压。用数据线接板，退出占用串口的软件。在含 flash_ips35.py 的目录打开 PowerShell。对比插拔前后新增的串口。以下 COM8 仅为示例。
+3. 安装依赖、列出设备、校验文件。校验本身不打开串口。
+
+```powershell
+py -m pip install "esptool>=5.2,<6" pyserial==3.5
+py ips35.py --list
+py flash_ips35.py .\dist\AgentDeck-Muse-IPS35-merged.bin
+```
+
+4. 确认实物型号和端口后执行下方命令。工具会检查 S3、16 MB 及镜像格式，再将完整 Flash 读到用户主目录下的 AgentDeck-backups 文件夹。备份可能含 Wi-Fi 等私人配置，请勿公开上传。工具无法仅凭芯片型号区分同芯片的不同开发板，输入 JC3248W535 才会覆盖现有固件。写入可能清除已有设置。仅在使用本项目的合并镜像时才用偏移 0x0。
+
+```powershell
+py flash_ips35.py .\dist\AgentDeck-Muse-IPS35-merged.bin --port COM8 --flash
+```
+
+如串口自动复位失败，在连接时按住 BOOT，按一下 RESET 后松开 BOOT。部分板子进入下载模式后端口可能变化，重新确认端口。工具遇到异常会停止，勿强制刷入其他板型。刷好后松开 BOOT，按 RESET。
+
+## 触屏与声音验收
+
+| 操作 | 预期结果 |
+| --- | --- |
+| 启动页或水族箱右侧点 MUSE 水母 | 显示当前会话状态和扬声器控制面板。无需登录即可试听 |
+| 长按水母 | 静音或取消静音。静音时水母边框变红 |
+| 点 − / + | 在 1 到 10 档之间调整。初始为 2 档。先从低音量试听 |
+| Test OK / Test error | 成功上行双音、失败下行双音。静音状态下请先点 Unmute |
+| Alerts | 关闭或打开自动提示，仍可手动试听 |
+| X | 关闭面板。左下角原版按钮保留横竖屏旋转 |
+| 正在运行第 2 步演示 | 检查状态文字、颜色和完成/失败提示。演示最后的失败是预设场景 |
+
+音量、静音和自动提示在最后一次调整约 1 秒后写入 NVS。这里的水母是带浮动动画的触摸入口，尚未接入原生游动生物系统。面板只读状态，不发送消息。语音通话、TTS、音乐串流、Grok Bot 暂未接入。原版 OTA 可能覆盖定制功能。
+
+## 固件实现与自定义提示音
+
+构建固定在 [AgentDeck esp32-v2.4.1](https://github.com/puritysb/AgentDeck/tree/50a707e5073671ead6a3a487e3b29649207ea2e9)，保留原有显示、触摸和联网逻辑。固件扩展放在 firmware 目录，构建时只对独立上游工作副本应用改动。I²S 使用 BCLK 42、WS 2、DOUT 41，参考 [Meta 对本板的实现](https://github.com/meta/muse-gadget-sdk/blob/main/esp32/components/muse/boards/board_guition_jc3248w535.c)。使用板载喇叭插座，切勿把差分喇叭任一端接地。
+
+想把成功音换成自己的声音，可在 Linux 开发机从项目根目录运行以下命令，准备单声道、16 kHz、16 位 PCM、最长 3 秒的 chime.wav。没有自定义音频时省略 --wav 及路径。每次从干净的上游工作副本开始。构建工具版本和完整步骤见 [工作流](.github/workflows/ips35.yml)。
+
+```bash
+git clone --depth 1 --branch esp32-v2.4.1 https://github.com/puritysb/AgentDeck.git upstream
+python3 firmware/apply.py upstream --wav chime.wav
+(cd upstream/esp32 && pio run -e ips35)
+python3 firmware/merge.py upstream
+```
 
 ## 1. 先在 Windows 试运行
 
@@ -20,7 +71,7 @@ py -B test_usb.py
 
 ## 2. 可选，在 Windows 上试一轮真屏演示
 
-板子须已运行匹配的 AgentDeck IPS35 固件。若还在用出厂固件，先跳过本步骤。上游 [固件与说明](https://github.com/puritysb/AgentDeck/releases/tag/esp32-v2.4.1) 和 [刷机文档](https://github.com/puritysb/AgentDeck/blob/esp32-v2.4.1/docs/esp32.md)。
+板子须已运行匹配的 AgentDeck IPS35 固件。若还在用出厂固件，先按上面的首次刷机步骤操作。上游 [固件与说明](https://github.com/puritysb/AgentDeck/releases/tag/esp32-v2.4.1) 和 [刷机文档](https://github.com/puritysb/AgentDeck/blob/esp32-v2.4.1/docs/esp32.md)。
 
 先退出串口监视器，避免另一个 AgentDeck 主机同时向这块板推送数据。接数据线前后分别列一次端口，找新增的 COM 号。下方 COM8 仅为示例。只操作确认属于这块板的端口。打开串口可能使板子重启。
 
@@ -129,11 +180,11 @@ ssh -T museuser@VM_HOST "cd ~/AgentDeck-Muse && node muse.mjs stream" | node mus
 | Muse Unknown | 忙碌状态 15 分钟没有更新，避免一直显示正在工作 |
 | Muse Idle | 空闲，或终态提示停留约 12 秒后回落 |
 
-断线移除 Muse 行，Linux 订阅自动重连。短事件可能被 AgentDeck 约 2 秒的广播节流合并。IPS35 会话区优先展示两行，其他会话忙碌时 Muse 可能在汇总中。未给 Muse 添加专属水族生物、触屏发消息、扬声器或 Grok Bot。多个交叠提问按会话汇总，无法逐句精确配对。只有 SDK 发出 task.status 时才会出现对应的任务终态。
+断线移除 Muse 行，Linux 订阅自动重连。短事件可能被 AgentDeck 约 2 秒的广播节流合并。IPS35 会话区优先展示两行，其他会话忙碌时 Muse 可能在汇总中。原版固件只会显示会话行。多个交叠提问按会话汇总，无法逐句精确配对。只有 SDK 发出 task.status 时才会出现对应的任务终态。
 
 ## 验证范围与参考
 
-本地用 Node.js 26 和 Python 3.13 测试状态机、模拟套接字、断线重连、SSH 状态解析、串口识别和输出。另用上游 v2.4.1 的会话广播及串口转换函数片段、模拟的周边依赖检查 10 次状态变化与断开。ips35.json 保存经过该串口逻辑筛选的固定状态模板。尚未运行完整上游构建、真实 Muse 配对、实际 SSH 链路或实物串口测试。
+本地用 Node.js 26 和 Python 3.13 测试状态机、模拟套接字、断线重连、SSH 状态解析、串口识别和输出。另用上游 v2.4.1 的会话广播及串口转换函数片段、模拟的周边依赖检查 10 次状态变化与断开。ips35.json 保存经过该串口逻辑筛选的固定状态模板。尚未验证完整主机端守护进程、真实 Muse 配对、实际 SSH 链路及实体板。
 
 - [Meta 本地服务协议](https://github.com/meta/muse-gadget-sdk/blob/main/linux/src/musegadget/service.py) · [聊天事件](https://github.com/meta/muse-gadget-sdk/blob/main/linux/src/musegadget/terminal_chat.py) · [任务状态](https://github.com/meta/muse-gadget-sdk/blob/main/linux/src/musegadget/muse_turn.py)
 - [AgentDeck 会话快照](https://github.com/puritysb/AgentDeck/blob/esp32-v2.4.1/bridge/src/bridge-core.ts) · [串口投影](https://github.com/puritysb/AgentDeck/blob/esp32-v2.4.1/bridge/src/esp32-serial.ts) · [固件解析](https://github.com/puritysb/AgentDeck/blob/esp32-v2.4.1/esp32/src/net/protocol.cpp) · [屏幕会话区](https://github.com/puritysb/AgentDeck/blob/esp32-v2.4.1/esp32/src/ui/widgets/hud_bar.cpp)
