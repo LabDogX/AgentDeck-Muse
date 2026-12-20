@@ -17,7 +17,8 @@ static bool is(const char* name) { return strcmp(state,name)==0; }
 static lv_obj_t* box(lv_obj_t* parent,int x,int y,int w,int h,uint32_t color,int rad) {
     auto* obj=lv_obj_create(parent);
     lv_obj_remove_style_all(obj);
-    lv_obj_clear_flag(obj,LV_OBJ_FLAG_SCROLLABLE | LV_OBJ_FLAG_CLICKABLE);
+    lv_obj_clear_flag(obj,LV_OBJ_FLAG_SCROLLABLE);
+    lv_obj_clear_flag(obj,LV_OBJ_FLAG_CLICKABLE);
     lv_obj_set_pos(obj,x,y); lv_obj_set_size(obj,w,h);
     lv_obj_set_style_radius(obj,rad,0);
     lv_obj_set_style_bg_color(obj,lv_color_hex(color),0);
@@ -86,7 +87,8 @@ static void mount(Panel& p,lv_obj_t* screen) {
 
     p.shade=box(screen,0,0,LV_PCT(100),LV_PCT(100),0x020B19,0);
     lv_obj_set_style_bg_opa(p.shade,LV_OPA_70,0);
-    lv_obj_add_flag(p.shade,LV_OBJ_FLAG_HIDDEN | LV_OBJ_FLAG_CLICKABLE);
+    lv_obj_add_flag(p.shade,LV_OBJ_FLAG_HIDDEN);
+    lv_obj_add_flag(p.shade,LV_OBJ_FLAG_CLICKABLE);
     auto* card=box(p.shade,0,0,288,276,0x102036,20);
     lv_obj_center(card);
     lv_obj_add_flag(card,LV_OBJ_FLAG_CLICKABLE);
@@ -140,13 +142,14 @@ static void tick(bool connected,bool splash,bool aquarium) {
     unlockState();
     bool transition=strcmp(state,next)!=0;
     bool wasLive=!is("Offline");
+    bool wasReplied=is("Replied");
     bool wasWorking=working;
     working=busy;
     snprintf(state,sizeof(state),"%s",next);
     // Do not ring for a stale terminal snapshot on initial connection or a heartbeat.
     if (transition && wasLive && awake && MuseSound::alerts) {
         if (is("Failed")) MuseSound::play(Cue::Failure);
-        if (is("Done") || (is("Replied") && wasWorking)) MuseSound::play(Cue::Success);
+        if ((is("Done") && !wasReplied) || (is("Replied") && wasWorking)) MuseSound::play(Cue::Success);
     }
     if (splash) paint(startup);
     if (aquarium) paint(home);

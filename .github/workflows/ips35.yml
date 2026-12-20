@@ -17,7 +17,7 @@ jobs:
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
         with:
           node-version: 24
-      - run: node --test test.mjs && python3 -B test_usb.py
+      - run: node --test test.mjs && python3 -B -m unittest test_usb test_firmware
       - id: firmware
         run: test ! -f firmware/apply.py || echo 'present=yes' >> "$GITHUB_OUTPUT"
     outputs:
