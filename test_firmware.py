@@ -7,7 +7,7 @@ from pathlib import Path
 from unittest.mock import patch as mock
 from firmware.apply import patch, clip
 from firmware.merge import verify
-from flash_ips35 import validate, main
+from flash_ips35 import backup_directory, main, run, validate
 
 
 class FirmwareTests(unittest.TestCase):
@@ -24,6 +24,22 @@ class FirmwareTests(unittest.TestCase):
             patch(updated)
         with self.assertRaises(ValueError):
             patch("wrong version")
+
+    def test_backup_directory(self):
+        project = self.root.resolve() / "GitHub 项目" / "JC3248W535"
+        image = project / "AgentDeck-Muse-IPS35" / "firmware.bin"
+        self.assertEqual(backup_directory(image), project / "AgentDeck-backups")
+        self.assertEqual(backup_directory(project / "dist" / "nested" / "demo.bin"),
+                         project / "AgentDeck-backups")
+        self.assertEqual(backup_directory(image, project / "custom"), project / "custom")
+        self.assertEqual(backup_directory(self.root / "firmware.bin"), Path.home() / "AgentDeck-backups")
+        self.assertFalse(project.exists())
+
+    def test_progress_goes_to_terminal(self):
+        with mock("flash_ips35.subprocess.run") as call:
+            for command in ("read-flash", "write-flash"):
+                run("TEST", command)
+                self.assertEqual(call.call_args.kwargs, {"check": True})
 
     def test_wav(self):
         path = self.root/"ok.wav"

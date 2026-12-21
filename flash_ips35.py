@@ -10,6 +10,15 @@ import sys
 CAPACITY = 16 * 1024 * 1024
 
 
+def backup_directory(image, override=None):
+    if override is not None:
+        return override.expanduser().resolve()
+    for parent in image.resolve().parents:
+        if parent.name.casefold() == "jc3248w535":
+            return parent / "AgentDeck-backups"
+    return Path.home() / "AgentDeck-backups"
+
+
 def validate(image):
     data = image.read_bytes()
     sums = (image.parent / "SHA256SUMS").read_text(encoding="ascii").splitlines()
@@ -25,6 +34,10 @@ def validate(image):
 
 def run(port, *args):
     cmd = [sys.executable, "-m", "esptool", "--chip", "esp32s3", "--port", port, "--baud", "460800", *args]
+    if args[0] != "flash-id":
+        # Only flash-id needs parsing. Let esptool display progress directly.
+        subprocess.run(cmd, check=True)
+        return
     result = subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, errors="replace")
     print(result.stdout)
     result.check_returncode()
@@ -35,10 +48,13 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("image", type=Path)
     parser.add_argument("--port", help="USB data port of your JC3248W535")
+    parser.add_argument("--backup-dir", type=Path, help="Directory for private flash backups")
     parser.add_argument("--flash", action="store_true", help="Back up the board, then ask before writing")
     args = parser.parse_args()
     digest = validate(args.image)
     print("Verified", digest)
+    folder = backup_directory(args.image, args.backup_dir)
+    print("Backup directory:", folder)
     if not args.flash:
         print("File check only. No device opened.")
         return
@@ -49,12 +65,12 @@ def main():
     info = run(args.port, "flash-id")
     if not re.search(r"Detected flash size:\s*16\s*MB\b", info, re.I):
         raise ValueError("Cannot confirm 16MB. Do not flash until the size is verified.")
-    folder = Path.home() / "AgentDeck-backups"
-    folder.mkdir(exist_ok=True)
+    folder.mkdir(parents=True, exist_ok=True)
+    input("Return to bootloader mode if needed. Press Enter to start backup. ")
     backup = folder / ("JC3248W535-" + datetime.now().strftime("%Y%m%d-%H%M%S") + ".bin")
     if backup.exists():
         raise ValueError("Refusing to overwrite backup")
-    input("Return to bootloader mode if needed. Press Enter to start backup. ")
+    print("Reading 16 MB into", backup, flush=True)
     run(args.port, "read-flash", "0", "0x1000000", str(backup))
     if backup.stat().st_size != CAPACITY:
         raise ValueError("Backup length mismatch")

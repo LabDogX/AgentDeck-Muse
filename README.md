@@ -18,7 +18,7 @@ py ips35.py --list
 py flash_ips35.py .\dist\AgentDeck-Muse-IPS35-merged.bin
 ```
 
-4. 确认实物型号和端口后执行下方命令。工具会检查 S3、16 MB 及镜像格式，再将完整 Flash 读到用户主目录下的 AgentDeck-backups 文件夹。备份可能含 Wi-Fi 等私人配置，请勿公开上传。工具无法仅凭芯片型号区分同芯片的不同开发板，输入 JC3248W535 才会覆盖现有固件。写入可能清除已有设置。仅在使用本项目的合并镜像时才用偏移 0x0。
+4. 确认实物型号和端口后执行下方命令。工具会检查 S3、16 MB 及镜像格式，再备份完整 Flash。若固件位于 JC3248W535 目录或其子目录内，备份存入该目录下的 AgentDeck-backups。其他情况沿用用户主目录下的 AgentDeck-backups。可用 `--backup-dir "路径"` 指定其他位置。只校验文件时也会显示预定目录，不会创建备份。备份可能含 Wi-Fi 等私人配置，请勿公开上传。工具无法仅凭芯片型号区分同芯片的不同开发板，输入 JC3248W535 才会覆盖现有固件。写入可能清除已有设置。仅在使用本项目的合并镜像时才用偏移 0x0。
 
 ```powershell
 py flash_ips35.py .\dist\AgentDeck-Muse-IPS35-merged.bin --port COM8 --flash
