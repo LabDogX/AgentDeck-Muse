@@ -24,6 +24,8 @@ static std::atomic<const char*> lastStep{"-"};
 static std::atomic<uint32_t> largestDma{0};
 static std::atomic<uint8_t> edges{0};
 static std::atomic<uint32_t> frames{0};
+static std::atomic<uint32_t> overflows{0}, cueOverflows{0};
+static std::atomic<bool> compact{false};
 static constexpr gpio_num_t bclk=GPIO_NUM_42, ws=GPIO_NUM_2, dout=GPIO_NUM_41;
 static i2s_chan_handle_t tx=nullptr;
 static uint32_t rate=0;
@@ -33,6 +35,9 @@ static bool canProbe=false;
 static void changed() { changedAt=millis(); dirty=true; }
 static void persist() {
     if (!dirty || millis()-changedAt<900) return;
+    // Flash writes can stall the CPU. Save preferences after the cue drains.
+    const Stage s=stage.load();
+    if (s==Stage::Queued || s==Stage::Init || s==Stage::Playing) return;
     Preferences p;
     if (p.begin("muse35",false)) {
         uint8_t bits=volume.load() | (muted.load()?16:0) | (alerts?32:0) | (highRate?64:0);
@@ -63,7 +68,12 @@ static bool fail(const char* step,esp_err_t err) {
     releaseTx();
     return false;
 }
-static bool prepareTx(uint32_t requested) {
+// Only the TX ISR writes this counter. Ignore idle events by sampling deltas.
+static bool IRAM_ATTR onTxOverflow(i2s_chan_handle_t,i2s_event_data_t*,void*) {
+    overflows.store(overflows.load(std::memory_order_relaxed)+1,std::memory_order_relaxed);
+    return false;
+}
+static bool configureTx(uint32_t requested,bool small) {
     if (tx && rate==requested) return true;
     stage.store(Stage::Init);
     i2s_std_clk_config_t clk=I2S_STD_CLK_DEFAULT_CONFIG(requested);
@@ -81,8 +91,9 @@ static bool prepareTx(uint32_t requested) {
     }
     i2s_chan_config_t chan=I2S_CHANNEL_DEFAULT_CONFIG(I2S_NUM_0,I2S_ROLE_MASTER);
     chan.auto_clear=true;
-    chan.dma_desc_num=4;
-    chan.dma_frame_num=64;
+    // 768 stereo frames = 16 ms at 48 kHz. Allocate before LVGL as in 0.2.2.
+    chan.dma_desc_num=small?4:6;
+    chan.dma_frame_num=small?64:128;
     esp_err_t err=i2s_new_channel(&chan,&tx,nullptr);
     if (err!=ESP_OK) return fail("New",err);
     i2s_std_config_t cfg={};
@@ -99,8 +110,21 @@ static bool prepareTx(uint32_t requested) {
     cfg.gpio_cfg.din=I2S_GPIO_UNUSED;
     err=i2s_channel_init_std_mode(tx,&cfg);
     if (err!=ESP_OK) return fail("Init",err);
+    i2s_event_callbacks_t callbacks={};
+    callbacks.on_send_q_ovf=onTxOverflow;
+    err=i2s_channel_register_event_callback(tx,&callbacks,nullptr);
+    if (err!=ESP_OK) return fail("Hook",err);
+    compact.store(small);
     rate=requested;
     return true;
+}
+
+static bool prepareTx(uint32_t requested) {
+    const bool creating=!tx;
+    if (configureTx(requested,false)) return true;
+    if (!creating || lastError.load()!=ESP_ERR_NO_MEM) return false;
+    // Keep the proven 0.2.2 allocation as a low-memory fallback.
+    return configureTx(requested,true);
 }
 
 static bool openTx(uint32_t requested) {
@@ -184,11 +208,14 @@ static void worker(void*) {
         const bool test=request.cue==Cue::TestOk || request.cue==Cue::TestError;
         if ((warmup || test) && !note(0,180)) continue;
         stage.store(Stage::Playing);
+        const uint32_t before=overflows.load();
         if (!sound(request.cue)) continue;
+        cueOverflows.store(overflows.load()-before);
         if (!note(0,80)) continue;
         stage.store(Stage::Sent);
-        if (test) Serial.printf("[MuseAudio] rate=%lu frames=%lu edges=%u probe=%u\n",
-            (unsigned long)rate,(unsigned long)frames.load(),(unsigned)edges.load(),(unsigned)canProbe);
+        if (test) Serial.printf("[MuseAudio] rate=%lu frames=%lu edges=%u probe=%u ovf=%lu compact=%u\n",
+            (unsigned long)rate,(unsigned long)frames.load(),(unsigned)edges.load(),(unsigned)canProbe,
+            (unsigned long)cueOverflows.load(),(unsigned)compact.load());
     }
 }
 
@@ -205,7 +232,8 @@ static void begin() {
     // Boot before networkTask and uiTask. Keep TX disabled until a real request.
     // The worker retries a failed reservation on the next play request.
     if (queue && prepareTx(highRate?48000u:16000u)) stage.store(Stage::Idle);
-    if (!queue || xTaskCreatePinnedToCore(worker,"museAudio",6144,nullptr,2,nullptr,xPortGetCoreID())!=pdPASS) {
+    // UI runs at 2. Wake ahead of rendering, then block on the next DMA buffer.
+    if (!queue || xTaskCreatePinnedToCore(worker,"museAudio",6144,nullptr,4,nullptr,xPortGetCoreID())!=pdPASS) {
         releaseTx();
         if (queue) vQueueDelete(queue);
         queue=nullptr; stage.store(Stage::NoWorker);
@@ -239,8 +267,8 @@ static void describe(char* buf,size_t size) {
         case Stage::Playing: snprintf(buf,size,"Sending %lu frames",(unsigned long)frames.load()); break;
         case Stage::Sent: {
             uint8_t m=edges.load();
-            snprintf(buf,size,"TX %lu   B%d W%d D%d",(unsigned long)frames.load(),
-                (m>>2)&1,(m>>1)&1,m&1);
+            snprintf(buf,size,"TX %lu B%d W%d D%d Q%lu%s",(unsigned long)frames.load(),
+                (m>>2)&1,(m>>1)&1,m&1,(unsigned long)cueOverflows.load(),compact.load()?"*":"");
             break;
         }
         case Stage::Error:

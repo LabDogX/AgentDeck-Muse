@@ -92,7 +92,7 @@ static void mount(Panel& p,lv_obj_t* screen) {
     auto* card=box(p.shade,0,0,288,276,0x102036,20);
     lv_obj_center(card);
     lv_obj_add_flag(card,LV_OBJ_FLAG_CLICKABLE);
-    auto* title=label(card,"MUSE 0.2.2",&lv_font_montserrat_14,0x97B9DA);
+    auto* title=label(card,"MUSE 0.2.3",&lv_font_montserrat_14,0x97B9DA);
     lv_obj_align(title,LV_ALIGN_TOP_LEFT,18,16);
     p.status=label(card,state,&lv_font_montserrat_20,teal);
     lv_obj_align(p.status,LV_ALIGN_TOP_LEFT,18,37);

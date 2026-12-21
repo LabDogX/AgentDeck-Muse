@@ -75,6 +75,14 @@ DRIVER = r"""#include <initializer_list>
 #include <cstdio>
 using esp_err_t=int;
 using i2s_chan_handle_t=void*;
+#define IRAM_ATTR
+struct i2s_event_data_t {};
+struct i2s_event_callbacks_t { bool (*on_send_q_ovf)(void*,i2s_event_data_t*,void*); };
+i2s_event_callbacks_t registered;
+int i2s_channel_register_event_callback(void*,const i2s_event_callbacks_t* cb,void*) {
+    registered=*cb;
+    return 0;
+}
 constexpr int ESP_OK=0, ESP_ERR_NO_MEM=0x101;
 constexpr int MALLOC_CAP_DMA=1, MALLOC_CAP_INTERNAL=2, MALLOC_CAP_8BIT=4;
 constexpr int I2S_SLOT_BIT_WIDTH_32BIT=32,I2S_GPIO_UNUSED=-1;
@@ -96,17 +104,20 @@ unsigned heap_caps_get_largest_free_block(unsigned caps) {assert(caps==7); retur
 unsigned heap_caps_get_free_size(unsigned) {return 360;}
 int gpio_input_enable(int) {return ESP_OK;}
 int allocated=0,freed=0,reconfigs=0;
-bool running=false;
+bool running=false,lowMemory=false;
+int ringFrames=0;
 enum FailAt {None,New,Init,Start,Clock} inject;
 int i2s_new_channel(i2s_chan_config_t* c,void** out,void*) {
-    assert(allocated==freed && c->dma_desc_num*c->dma_frame_num<=256);
+    assert(allocated==freed);
+    ringFrames=c->dma_desc_num*c->dma_frame_num;
+    assert(ringFrames==768 || ringFrames==256);
     if(inject==New) return ESP_ERR_NO_MEM;
     *out=&allocated;
     ++allocated;
     return ESP_OK;
 }
 int i2s_channel_init_std_mode(void*,i2s_std_config_t*) {
-    return inject==Init ? ESP_ERR_NO_MEM : ESP_OK;
+    return inject==Init || (lowMemory && ringFrames>256) ? ESP_ERR_NO_MEM : ESP_OK;
 }
 int i2s_channel_enable(void*) {
     assert(!running);
@@ -135,14 +146,23 @@ int main() {
         assert(!tx && !running && !enabled && !rate && allocated==freed);
         inject=None;
         assert(prepareTx(16000) && !running);
+        assert(ringFrames==768 && !compact.load());
         int before=allocated, changes=reconfigs;
         assert(openTx(16000) && running);
         assert(openTx(48000) && running && rate==48000);
         assert(openTx(48000) && reconfigs==changes+1 && allocated==before);
+        auto start=overflows.load();
+        assert(!registered.on_send_q_ovf(tx,nullptr,nullptr));
+        assert(overflows.load()-start==1);
         releaseTx();
         assert(freed==allocated && !running);
         printf("%s 0x101 cleanup, retry and clock reuse OK\n",label[step]);
     }
+    lowMemory=true;
+    assert(openTx(48000) && running && compact.load() && ringFrames==256);
+    releaseTx();
+    assert(allocated==freed && !running);
+    printf("48 kHz compact DMA fallback OK\n");
 }
 """
 
