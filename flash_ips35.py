@@ -51,7 +51,11 @@ def main():
     parser.add_argument("--backup-dir", type=Path, help="Directory for private flash backups")
     parser.add_argument("--flash", action="store_true", help="Back up the board, then ask before writing")
     args = parser.parse_args()
-    digest = validate(args.image)
+    install(args, validate)
+
+
+def install(args, check):
+    digest = check(args.image)
     print("Verified", digest)
     folder = backup_directory(args.image, args.backup_dir)
     print("Backup directory:", folder)
@@ -82,7 +86,7 @@ def main():
     if input("Return to bootloader mode if needed. Type JC3248W535 to flash, anything else cancels: ").strip() != "JC3248W535":
         print("Canceled. Backup retained.")
         return
-    if validate(args.image) != digest:
+    if check(args.image) != digest:
         raise ValueError("Image changed")
     run(args.port, "write-flash", "--flash-size", "16MB", "0x0", str(args.image))
     print("Done. Release BOOT and reset the board.")

@@ -2,7 +2,7 @@ name: Muse Direct JC3248W535
 on:
   push:
     branches: [muse-direct]
-    paths: ['direct/**', '.github/workflows/muse-direct.yml']
+    paths: ['direct/**', '.github/workflows/muse-direct.yml', 'muse_direct.py', 'flash_ips35.py', 'test_direct.py']
   workflow_dispatch:
 permissions:
   contents: read
@@ -21,7 +21,9 @@ jobs:
           path: sdk
           persist-credentials: false
       - name: Add aquarium page
-        run: python3 direct/patch.py sdk
+        run: |
+          python3 -B -m unittest test_direct test_firmware test_usb
+          python3 direct/patch.py sdk
       - name: Build with ESP-IDF 6.0.3
         run: |
           docker run --rm -v "$PWD:/project" -w /project/sdk/esp32 -e MUSE_SDK_TOKEN_FRAGMENT= espressif/idf:v6.0.3 bash -ec '
@@ -38,6 +40,8 @@ jobs:
             cd /project/dist
             sha256sum Muse-Direct-IPS35.bin > SHA256SUMS
             cat SHA256SUMS
+            cp /project/muse_direct.py /project/flash_ips35.py .
+            python -B muse_direct.py check
           '
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:

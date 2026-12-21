@@ -9,7 +9,8 @@ REV = "dfff3ea5e2b97b493b0b6495cb290dd2221662ed"
 
 def patch(src):
     anchors = [
-        ("static void update_chrome(float now)", "static void update_chrome(float now)"),
+        ("if (active != s_face && !reading && ui_inactive_ms()",
+         "if (active != s_face && active != s_status && !reading && ui_inactive_ms()"),
         ("bool left_pages = s_home;", "bool left_pages = true;"),
         ("if (s_home) {\n            /* Status <-", "{\n            /* Status <-"),
         ("s_tv, s_home ? 1 : 0, 0, s_home ? LV_DIR_HOR : LV_DIR_RIGHT", "s_tv, 1, 0, LV_DIR_HOR"),
