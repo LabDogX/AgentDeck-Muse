@@ -5,7 +5,7 @@ import unittest
 import wave
 from pathlib import Path
 from unittest.mock import patch as mock
-from firmware.apply import patch, clip
+from firmware.apply import patch, patch_display, clip
 from firmware.merge import verify
 from flash_ips35 import backup_directory, main, run, validate
 
@@ -17,13 +17,25 @@ class FirmwareTests(unittest.TestCase):
         self.root = Path(temp.name)
 
     def test_overlay_is_guarded(self):
-        src = '#include "ui/screens/aquarium.h"\n' + "scrAquarium = Screens::aquariumCreate();\n"*2 + "uint32_t tView1 = micros();"
+        src = '#include "ui/screens/aquarium.h"\n' + "scrAquarium = Screens::aquariumCreate();\n"*2 + "uint32_t tView1 = micros();\ng_state.reset();\nlaunch_tasks();"
         updated = patch(src)
+        self.assertEqual(updated.count("MuseSound::begin();"), 1)
+        self.assertLess(updated.index("MuseSound::begin();"), updated.index("launch_tasks();"))
         self.assertEqual(updated.count("Muse35::mount("), 4)
         with self.assertRaises(ValueError):
             patch(updated)
         with self.assertRaises(ValueError):
             patch("wrong version")
+
+    def test_display_buffers(self):
+        anchor = "#else\n    static constexpr size_t BUF_LINES = 40;"
+        updated = patch_display(anchor)
+        self.assertIn("defined(BOARD_IPS35)", updated)
+        self.assertIn("BUF_LINES = 20;", updated)
+        self.assertTrue(updated.endswith(anchor))
+        for bad in (updated, "", anchor * 2):
+            with self.assertRaises(ValueError):
+                patch_display(bad)
 
     def test_backup_directory(self):
         project = self.root.resolve() / "GitHub 项目" / "JC3248W535"

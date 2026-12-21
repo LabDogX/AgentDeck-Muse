@@ -1,11 +1,12 @@
 #pragma once
-// JC3248W535. All I2S work runs on one dedicated worker, never on LVGL.
+// JC3248W535. Reserve I2S in setup, then hand ownership to the audio worker.
 #include <Arduino.h>
 #include <Preferences.h>
 #include <atomic>
 #include <math.h>
 #include "driver/gpio.h"
 #include "driver/i2s_std.h"
+#include "esp_heap_caps.h"
 #include "muse_clip.h"
 
 namespace MuseSound {
@@ -19,11 +20,14 @@ static bool alerts=true, highRate=false, dirty=false;
 static uint32_t changedAt=0;
 static std::atomic<Stage> stage{Stage::Idle};
 static std::atomic<int> lastError{0};
+static std::atomic<const char*> lastStep{"-"};
+static std::atomic<uint32_t> largestDma{0};
 static std::atomic<uint8_t> edges{0};
 static std::atomic<uint32_t> frames{0};
 static constexpr gpio_num_t bclk=GPIO_NUM_42, ws=GPIO_NUM_2, dout=GPIO_NUM_41;
 static i2s_chan_handle_t tx=nullptr;
 static uint32_t rate=0;
+static bool enabled=false;
 static bool canProbe=false;
 
 static void changed() { changedAt=millis(); dirty=true; }
@@ -40,31 +44,48 @@ static void persist() {
 
 static void releaseTx() {
     if (tx) {
-        if (rate) i2s_channel_disable(tx);
+        if (enabled) i2s_channel_disable(tx);
         i2s_del_channel(tx);
         tx=nullptr;
     }
+    enabled=false;
     rate=0;
 }
-static bool fail(esp_err_t err) {
+static bool fail(const char* step,esp_err_t err) {
+    constexpr uint32_t caps=MALLOC_CAP_DMA|MALLOC_CAP_INTERNAL|MALLOC_CAP_8BIT;
+    const size_t largest=heap_caps_get_largest_free_block(caps);
+    lastStep.store(step);
+    largestDma.store(largest);
     lastError.store(err);
     stage.store(Stage::Error);
-    Serial.printf("[MuseAudio] I2S error %s (0x%x)\n",esp_err_to_name(err),(unsigned)err);
+    Serial.printf("[MuseAudio] %s %s (0x%x) DMA free=%u max=%u\n",step,
+        esp_err_to_name(err),(unsigned)err,(unsigned)heap_caps_get_free_size(caps),(unsigned)largest);
     releaseTx();
     return false;
 }
-static bool openTx(uint32_t requested) {
+static bool prepareTx(uint32_t requested) {
     if (tx && rate==requested) return true;
-    releaseTx();
     stage.store(Stage::Init);
+    i2s_std_clk_config_t clk=I2S_STD_CLK_DEFAULT_CONFIG(requested);
+    if (tx) {
+        // Reuse the DMA ring when changing rates, even if the heap is now fragmented.
+        if (enabled) {
+            esp_err_t err=i2s_channel_disable(tx);
+            if (err!=ESP_OK) return fail("Stop",err);
+            enabled=false;
+        }
+        esp_err_t err=i2s_channel_reconfig_std_clock(tx,&clk);
+        if (err!=ESP_OK) return fail("Clock",err);
+        rate=requested;
+        return true;
+    }
     i2s_chan_config_t chan=I2S_CHANNEL_DEFAULT_CONFIG(I2S_NUM_0,I2S_ROLE_MASTER);
     chan.auto_clear=true;
-    chan.dma_desc_num=6;
-    chan.dma_frame_num=128;
+    chan.dma_desc_num=4;
+    chan.dma_frame_num=64;
     esp_err_t err=i2s_new_channel(&chan,&tx,nullptr);
-    if (err!=ESP_OK) return fail(err);
+    if (err!=ESP_OK) return fail("New",err);
     i2s_std_config_t cfg={};
-    i2s_std_clk_config_t clk=I2S_STD_CLK_DEFAULT_CONFIG(requested);
     i2s_std_slot_config_t slot=I2S_STD_PHILIPS_SLOT_DEFAULT_CONFIG(I2S_DATA_BIT_WIDTH_16BIT,I2S_SLOT_MODE_STEREO);
     // 64 BCLK periods per stereo frame, 16 data bits per channel.
     slot.slot_bit_width=I2S_SLOT_BIT_WIDTH_32BIT;
@@ -77,10 +98,17 @@ static bool openTx(uint32_t requested) {
     cfg.gpio_cfg.dout=dout;
     cfg.gpio_cfg.din=I2S_GPIO_UNUSED;
     err=i2s_channel_init_std_mode(tx,&cfg);
-    if (err!=ESP_OK) return fail(err);
-    err=i2s_channel_enable(tx);
-    if (err!=ESP_OK) return fail(err);
+    if (err!=ESP_OK) return fail("Init",err);
     rate=requested;
+    return true;
+}
+
+static bool openTx(uint32_t requested) {
+    if (!prepareTx(requested)) return false;
+    if (enabled) return true;
+    esp_err_t err=i2s_channel_enable(tx);
+    if (err!=ESP_OK) return fail("Start",err);
+    enabled=true;
     // Enable input sensing on the same output pads, without reassigning I2S.
     canProbe=gpio_input_enable(bclk)==ESP_OK && gpio_input_enable(ws)==ESP_OK &&
              gpio_input_enable(dout)==ESP_OK;
@@ -105,7 +133,7 @@ static bool sendSamples(const int16_t* data,size_t count) {
     const size_t bytes=count*2*sizeof(int16_t);
     size_t written=0;
     esp_err_t err=i2s_channel_write(tx,data,bytes,&written,300);
-    if (err!=ESP_OK || written!=bytes) return fail(err==ESP_OK?ESP_ERR_INVALID_SIZE:err);
+    if (err!=ESP_OK || written!=bytes) return fail("Write",err==ESP_OK?ESP_ERR_INVALID_SIZE:err);
     return true;
 }
 
@@ -151,7 +179,7 @@ static void worker(void*) {
         if (xQueueReceive(queue,&request,portMAX_DELAY)!=pdTRUE) continue;
         if (muted.load() || request.cue==Cue::Cancel) {stage.store(Stage::Idle); continue;}
         frames.store(0); edges.store(0);
-        const bool warmup=!tx || rate!=request.rate;
+        const bool warmup=!enabled || rate!=request.rate;
         if (!openTx(request.rate)) continue;
         const bool test=request.cue==Cue::TestOk || request.cue==Cue::TestError;
         if ((warmup || test) && !note(0,180)) continue;
@@ -174,7 +202,11 @@ static void begin() {
         muted.store((v&16)!=0); alerts=(v&32)!=0; highRate=(v&64)!=0;
     }
     queue=xQueueCreate(1,sizeof(Request));
-    if (!queue || xTaskCreate(worker,"museAudio",6144,nullptr,2,nullptr)!=pdPASS) {
+    // Boot before networkTask and uiTask. Keep TX disabled until a real request.
+    // The worker retries a failed reservation on the next play request.
+    if (queue && prepareTx(highRate?48000u:16000u)) stage.store(Stage::Idle);
+    if (!queue || xTaskCreatePinnedToCore(worker,"museAudio",6144,nullptr,2,nullptr,xPortGetCoreID())!=pdPASS) {
+        releaseTx();
         if (queue) vQueueDelete(queue);
         queue=nullptr; stage.store(Stage::NoWorker);
     }
@@ -211,7 +243,10 @@ static void describe(char* buf,size_t size) {
                 (m>>2)&1,(m>>1)&1,m&1);
             break;
         }
-        case Stage::Error: snprintf(buf,size,"I2S error 0x%X",(unsigned)lastError.load()); break;
+        case Stage::Error:
+            snprintf(buf,size,"%s 0x%X  DMAmax %luB",lastStep.load(),
+                (unsigned)lastError.load(),(unsigned long)largestDma.load());
+            break;
         default: snprintf(buf,size,"Test speaker below");
     }
 }

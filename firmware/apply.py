@@ -31,6 +31,7 @@ def patch(source):
         raise ValueError("Overlay already present. Use a fresh checkout.")
     anchors = [
         ('#include "ui/screens/aquarium.h"', '#include "muse_panel.h"', 1),
+        ('g_state.reset();', 'MuseSound::begin();', 1),
         ('scrAquarium = Screens::aquariumCreate();',
          'Muse35::mount(Muse35::startup, scrSplash);\nMuse35::mount(Muse35::home, scrAquarium);', 2),
         ('uint32_t tView1 = micros();',
@@ -40,6 +41,15 @@ def patch(source):
             raise ValueError("Unexpected AgentDeck source near " + token)
         source = source.replace(token, token + "\n#if defined(BOARD_IPS35) // Muse35 overlay\n" + extra + "\n#endif")
     return source
+
+
+def patch_display(source):
+    # Limit IPS35's two RGB565 buffers before LVGL competes with I2S for SRAM.
+    anchor = '#else\n    static constexpr size_t BUF_LINES = 40;'
+    if source.count(anchor) != 1 or '// Muse35 draw' in source:
+        raise ValueError("Unexpected AgentDeck display buffers")
+    return source.replace(anchor, '#elif defined(BOARD_IPS35) // Muse35 draw\n'
+                          '    static constexpr size_t BUF_LINES = 20;\n' + anchor)
 
 
 def main():
@@ -52,17 +62,21 @@ def main():
         raise SystemExit("Expected AgentDeck esp32-v2.4.1 at " + REV)
     src = args.checkout / "esp32" / "src"
     dest = src / "main.cpp"
-    if subprocess.run(["git","-C",str(args.checkout),"diff","--quiet","HEAD","--","esp32/src/main.cpp"]).returncode:
-        raise SystemExit("Refusing to overwrite changes to main.cpp")
+    display = src / "ui" / "display.cpp"
+    if subprocess.run(["git","-C",str(args.checkout),"diff","--quiet","HEAD","--",
+                       "esp32/src/main.cpp","esp32/src/ui/display.cpp"]).returncode:
+        raise SystemExit("Refusing to overwrite changes to main.cpp or display.cpp")
     names = ["muse_sound.h", "muse_panel.h"]
     if any((src / name).exists() for name in names + ["muse_clip.h"]):
         raise SystemExit("Existing Muse files detected. Use a fresh checkout.")
     updated = patch(dest.read_text(encoding="utf-8"))
+    buffers = patch_display(display.read_text(encoding="utf-8"))
     header = clip(args.wav)
     for name in names:
         shutil.copyfile(ROOT / name, src / name)
     (src / "muse_clip.h").write_text(header, encoding="utf-8")
     dest.write_text(updated, encoding="utf-8")
+    display.write_text(buffers, encoding="utf-8")
     print("IPS35 Muse overlay ready")
 
 
