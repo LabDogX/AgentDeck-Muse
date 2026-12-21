@@ -1,3 +1,5 @@
+> **Muse Direct 0.3.0-test1** 测试 ESP32 独立直连和水母状态页，请先读 [直连安装与配对指南](DIRECT.md)。下文的 0.2.3 USB 演示和旧刷机命令只用于原分支固件。
+
 # AgentDeck × Meta Muse 0.2.3 · JC3248W535-3.5-kit
 
 在 Guition 3.5 寸电容屏的水族箱里看 Meta Muse 的状态，点按水母试听提示音、设置音量。项目包含 Windows USB 工具、Linux Muse 状态订阅器、可选的 AgentDeck Bridge 适配器和 ESP32-S3 固件扩展。主聊天由已配对的 Linux Gadget 提供。板子可以独立试音，真实 Muse 状态需要主机转发。
