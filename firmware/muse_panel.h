@@ -5,7 +5,7 @@
 namespace Muse35 {
 using MuseSound::Cue;
 struct Panel {
-    lv_obj_t *badge, *bell, *arms[3], *shade, *status, *level, *mute, *alerts, *hint;
+    lv_obj_t *badge, *bell, *arms[3], *shade, *status, *level, *mute, *alerts, *hint, *rateButton;
 };
 static Panel home{}, startup{};
 static char state[24]="Offline";
@@ -66,9 +66,10 @@ static void paint(Panel& p) {
     updateText(p.level,v);
     updateText(p.mute,MuseSound::muted.load()?"Unmute":"Mute");
     updateText(p.alerts,MuseSound::alerts?"Alerts: on":"Alerts: off");
-    updateText(p.hint,MuseSound::fault.load()?"Audio unavailable":
-               MuseSound::muted.load()?"Muted - tap Unmute to test":
-               MuseSound::alerts?"Test speaker below":"Manual tests only");
+    updateText(p.rateButton,MuseSound::highRate?"48 kHz":"16 kHz");
+    char detail[48];
+    MuseSound::describe(detail,sizeof(detail));
+    updateText(p.hint,detail);
 }
 
 static void mount(Panel& p,lv_obj_t* screen) {
@@ -92,12 +93,13 @@ static void mount(Panel& p,lv_obj_t* screen) {
     auto* card=box(p.shade,0,0,288,276,0x102036,20);
     lv_obj_center(card);
     lv_obj_add_flag(card,LV_OBJ_FLAG_CLICKABLE);
-    auto* title=label(card,"META MUSE",&lv_font_montserrat_14,0x97B9DA);
+    auto* title=label(card,"MUSE 0.2.1",&lv_font_montserrat_14,0x97B9DA);
     lv_obj_align(title,LV_ALIGN_TOP_LEFT,18,16);
     p.status=label(card,state,&lv_font_montserrat_20,teal);
     lv_obj_align(p.status,LV_ALIGN_TOP_LEFT,18,37);
     p.hint=label(card,"",&lv_font_montserrat_14,0xABC5DA);
     lv_obj_align(p.hint,LV_ALIGN_TOP_MID,0,70);
+    p.rateButton=key(card,128,11,86,"16 kHz",[](lv_event_t*){MuseSound::toggleRate();});
     key(card,222,11,52,"X",[](lv_event_t* e){
         auto* b=(lv_obj_t*)lv_event_get_target(e);
         lv_obj_add_flag(lv_obj_get_parent(lv_obj_get_parent(b)),LV_OBJ_FLAG_HIDDEN);
@@ -110,8 +112,8 @@ static void mount(Panel& p,lv_obj_t* screen) {
     p.alerts=key(card,150,155,124,"Alerts",[](lv_event_t*){
         MuseSound::alerts=!MuseSound::alerts; MuseSound::changed();
     });
-    key(card,14,212,124,"Test OK",[](lv_event_t*){MuseSound::play(Cue::Success);},0x15575B);
-    key(card,150,212,124,"Test error",[](lv_event_t*){MuseSound::play(Cue::Failure);},0x613149);
+    key(card,14,212,124,"Test OK",[](lv_event_t*){MuseSound::play(Cue::TestOk);},0x15575B);
+    key(card,150,212,124,"Test error",[](lv_event_t*){MuseSound::play(Cue::TestError);},0x613149);
     lv_obj_add_event_cb(p.badge,[](lv_event_t* e){
         auto& panel=*(Panel*)lv_event_get_user_data(e);
         lv_obj_clear_flag(panel.shade,LV_OBJ_FLAG_HIDDEN);
